@@ -17,7 +17,7 @@ is better.
 - Use `--device auto` so PyTorch selects CUDA when available and otherwise uses
   CPU. Keep the selected device constant across a run. Do not start background
   services or call hosted model APIs.
-- Preserve untracked `results.tsv`, `run*.log`, and `run*.svg` files when
+- Preserve untracked `results.tsv`, `run-*.log`, and `run-*.svg` files when
   switching branches or reverting code.
 
 ## Setup and baseline
@@ -28,7 +28,7 @@ is better.
 4. Create `results.tsv` with this tab-separated header:
 
    ```text
-   iteration\tbranch\tcommit\ttrain_bpb_1\tval_bpb_1\ttrain_bpb_2\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tdescription
+   iteration\tbranch\tcommit\tval_bpb_1\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tmethod
    ```
 
 5. Run the unchanged baseline twice, saving output as `run-baseline-1.log` and
@@ -45,7 +45,7 @@ uv run train.py --plot-path run-<NN>-1.svg > run-<NN>-1.log 2>&1
 Extract the stable result fields with:
 
 ```bash
-grep "^train_bpb:\|^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
+grep "^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
 ```
 
 ## Experiment loop
@@ -69,14 +69,25 @@ For each iteration:
 6. Keep the candidate only when the mean of its two runs is at least `0.005`
    below the incumbent mean. Update the incumbent branch, commit, and score;
    otherwise keep the incumbent unchanged.
-7. Append exactly one row to `results.tsv`. Use `NA` for a missing second result
-   or crashed metric. Record both train and validation BPB values, and record
-   the larger peak device-memory value when two runs occurred.
+7. Append exactly one row to `results.tsv` for every attempted method, including
+   discarded and crashed candidates. Describe the method concretely in the
+   `method` column. Record every observed validation BPB; use `NA` only for a
+   run that was not performed or did not produce a metric. Record the larger
+   peak device-memory value when two runs occurred.
 
-After all iterations, switch to the branch with the lowest confirmed mean
-validation BPB and delete every other `autoresearch/<tag>-NN` branch. Never
-delete the baseline branch (`main`) or unrelated branches. Equal scores favor
-the simpler implementation. Memory and throughput are diagnostics, not
-selection criteria. Do not claim general language-model progress: the result
-applies only to this corpus, evaluator, machine, selected device, and 300-second
-budget.
+## Final cleanup
+
+After all iterations:
+
+1. Verify that `results.tsv` contains the baseline and exactly one row for every
+   attempted method, with all available validation losses recorded.
+2. Select the branch with the lowest confirmed `mean_val_bpb`. A one-run score
+   is not eligible to replace a confirmed two-run result. Equal confirmed
+   scores favor the simpler implementation.
+3. Switch to the winning branch and delete every other
+   `autoresearch/<tag>-NN` branch from this run. Never delete the baseline branch
+   (`main`) or unrelated branches.
+
+Memory and throughput are diagnostics, not selection criteria. Do not claim
+general language-model progress: the result applies only to this corpus,
+evaluator, machine, selected device, and 300-second budget.
