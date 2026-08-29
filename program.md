@@ -18,8 +18,9 @@ is better.
 - Use `--device auto` so PyTorch selects CUDA when available and otherwise uses
   CPU. Keep the selected device constant across a run. Do not start background
   services or call hosted model APIs.
-- Preserve untracked `results.tsv`, `run-*.log`, and `run-*.svg` files when
-  switching branches or reverting code.
+- Preserve the untracked `results.tsv` file when switching branches or
+  reverting code. Training output is disposable: write it outside the
+  repository and do not keep per-run logs or loss graphs.
 
 ## Setup and baseline
 
@@ -33,21 +34,21 @@ is better.
    iteration\tmethod\tcommit\tval_bpb_1\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus
    ```
 
-5. Run the unchanged baseline twice, saving output as `run-baseline-1.log` and
-   `run-baseline-2.log`. Record both values and their mean as a `keep` row. The
-   current commit and mean become the incumbent.
+5. Run the unchanged baseline twice. Record both values and their mean as a
+   `keep` row. The current commit and mean become the incumbent.
 
 Use the exact experiment command below. Redirect output so training progress
 does not flood the agent context.
 
 ```bash
-uv run train.py --plot-path run-<NN>-1.svg > run-<NN>-1.log 2>&1
+uv run train.py > /tmp/train-run.log 2>&1
 ```
 
-Extract the stable result fields with:
+Extract the stable result fields immediately after each run, before the next
+run overwrites the log:
 
 ```bash
-grep "^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
+grep "^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" /tmp/train-run.log
 ```
 
 ## Experiment loop
@@ -64,11 +65,11 @@ For each iteration:
    identify the method, not merely its iteration number.
 3. Edit only `train.py`, run `uv run pytest -q`, and commit the candidate with a
    message describing the hypothesis.
-4. Run the candidate once as `run-<NN>-1.log`. If it crashes, inspect the final
-   50 log lines. Fix and rerun only obvious implementation mistakes; otherwise
-   log `crash` and discard it.
+4. Run the candidate once and read its metrics. If it crashes, inspect the
+   final 50 log lines. Fix and rerun only obvious implementation mistakes;
+   otherwise log `crash` and discard it.
 5. If the first `val_bpb` is at least `0.005` below the incumbent mean, run the
-   same commit a second time as `run-<NN>-2.log`. Otherwise log `discard`.
+   same commit a second time. Otherwise log `discard`.
 6. Keep the candidate only when the mean of its two runs is at least `0.005`
    below the incumbent mean. Update the incumbent branch, commit, and score;
    otherwise keep the incumbent unchanged.
