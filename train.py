@@ -320,13 +320,8 @@ def run_training(
         loss_plot = str(
             write_loss_graph(training_history, validation_history, plot_path)
         )
-    recent_training_losses = training_history[-min(50, len(training_history)) :]
-    train_bpb = sum(point[1] for point in recent_training_losses) / len(
-        recent_training_losses
-    )
 
     return {
-        "train_bpb": train_bpb,
         "val_bpb": validation_bpb,
         "training_seconds": training_seconds,
         "total_seconds": time.perf_counter() - total_start,
@@ -343,7 +338,6 @@ def run_training(
 
 def print_summary(summary: dict[str, Any]) -> None:
     print("---")
-    print(f"train_bpb:        {summary['train_bpb']:.6f}")
     print(f"val_bpb:          {summary['val_bpb']:.6f}")
     print(f"training_seconds: {summary['training_seconds']:.3f}")
     print(f"total_seconds:    {summary['total_seconds']:.3f}")

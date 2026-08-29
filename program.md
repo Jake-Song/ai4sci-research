@@ -28,7 +28,7 @@ is better.
 4. Create `results.tsv` with this tab-separated header:
 
    ```text
-   iteration\tbranch\tcommit\ttrain_bpb_1\tval_bpb_1\ttrain_bpb_2\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tdescription
+   iteration\tbranch\tcommit\tval_bpb_1\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tdescription
    ```
 
 5. Run the unchanged baseline twice, saving output as `run-baseline-1.log` and
@@ -45,7 +45,7 @@ uv run train.py --plot-path run-<NN>-1.svg > run-<NN>-1.log 2>&1
 Extract the stable result fields with:
 
 ```bash
-grep "^train_bpb:\|^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
+grep "^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
 ```
 
 ## Experiment loop
@@ -70,8 +70,8 @@ For each iteration:
    below the incumbent mean. Update the incumbent branch, commit, and score;
    otherwise keep the incumbent unchanged.
 7. Append exactly one row to `results.tsv`. Use `NA` for a missing second result
-   or crashed metric. Record both train and validation BPB values, and record
-   the larger peak device-memory value when two runs occurred.
+   or crashed metric. Record validation BPB values and the larger peak
+   device-memory value when two runs occurred.
 
 After all iterations, switch to the branch with the lowest confirmed mean
 validation BPB and delete every other `autoresearch/<tag>-NN` branch. Never

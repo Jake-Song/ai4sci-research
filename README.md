@@ -60,12 +60,10 @@ loss at 10-second checkpoints on the same bits-per-byte scale. Checkpoint
 evaluation time is excluded from the fixed optimizer budget. Use `--plot-path`
 or `--evaluation-interval` to change the output path or checkpoint frequency.
 
-The run also prints stable fields for recent training BPB, validation BPB,
-timing, peak resident memory, selected device, GPU/CPU peak memory, tokens
-processed, optimizer steps,
+The run also prints stable fields for validation BPB, timing, peak resident
+memory, selected device, GPU/CPU peak memory, tokens processed, optimizer steps,
 parameter count, and the graph path. Because training is wall-clock bounded,
 results are meaningful only on the same machine and device under similar load.
-Recent training BPB is the mean of the final 50 optimizer-step losses.
 
 Use `--device cpu` to force the fallback or `--device cuda` to require CUDA. A
 CUDA override fails clearly when the installed driver or sandbox does not expose
