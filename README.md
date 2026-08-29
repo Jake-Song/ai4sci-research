@@ -1,9 +1,9 @@
 # Device-Adaptive LLM Autoresearch
 
-A small, reproducible experiment in recursive LLM research. A coding agent
-changes one bounded training file, trains a byte-level Transformer for a fixed
-time budget, measures validation bits per byte, and keeps only confirmed
-improvements.
+A small, reproducible experiment in literature-grounded recursive LLM research.
+A coding agent reviews relevant arXiv papers, preregisters a ranked hypothesis
+queue, changes one bounded training file, trains a byte-level Transformer for a
+fixed time budget, and keeps only confirmed improvements.
 
 This project studies the **research loop**, not recursive weight self-training:
 Codex proposes changes to the model architecture, optimizer, or training
@@ -80,10 +80,30 @@ an experiment run with a tag and iteration count, for example:
 Read program.md and run 10 autoresearch experiments with tag aug29.
 ```
 
-The protocol creates one branch per iteration from the current incumbent,
-records untracked train/validation losses in `results.tsv`, and retains only
-the best experiment branch after the run. It does not embed API keys, call a
-hosted LLM, or launch an unattended controller.
+Before training the baseline, the protocol inspects the incumbent `train.py`,
+searches arXiv, and fully reads the TeX sources of 3–5 relevant papers. It saves
+one local source-grounded note per paper under `knowledge/`, including evidence,
+limitations, and applicability to this byte Transformer. From those papers it
+preregisters `N + 2` feasible hypotheses for an `N`-experiment run in
+`hypotheses.tsv`.
+
+The hypotheses are scored from 1–3 for repository fit, literature evidence, and
+implementation simplicity. They are sorted deterministically by those scores
+and a stable method-slug tie-breaker, then frozen before baseline training. Each
+iteration consumes the highest-ranked pending hypothesis. A method made
+redundant or incompatible by an earlier accepted change is marked `skipped`
+with a reason, and the next rank is considered; skips do not count as
+experiments. If the queue cannot supply `N` executable methods, the run stops
+and reports the shortfall instead of inventing a replacement.
+
+The protocol creates one branch per attempted hypothesis from the current
+incumbent, records its hypothesis ID and arXiv sources alongside train and
+validation losses in `results.tsv`, updates the queue outcome, and retains only
+the best experiment branch after the run. `knowledge/`, `hypotheses.tsv`, and
+`results.tsv` are ignored local run records, so they survive ordinary branch
+switching without entering candidate commits. The workflow does not embed API
+keys, call a hosted LLM, add an arXiv client or experiment controller, or launch
+an unattended process.
 
 ## Tests
 

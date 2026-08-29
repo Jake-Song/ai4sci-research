@@ -13,7 +13,9 @@ wheels/
 data/
 
 # Autoresearch outputs stay outside experiment commits
-results.tsv
+/knowledge/
+/hypotheses.tsv
+/results.tsv
 run*.log
 run*.svg
 /losses.svg
