@@ -40,7 +40,7 @@ class ModelConfig:
     layers: int = 8
     heads: int = 8
     width: int = 512
-    dropout: float = 0.0
+    dropout: float = 0.2
 
 
 class CausalSelfAttention(nn.Module):
