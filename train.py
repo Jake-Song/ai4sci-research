@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import random
 import resource
@@ -17,6 +18,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from loss_plot import write_loss_graph
 from prepare import (
     CONTEXT_LENGTH,
     DEFAULT_DATA_PATH,
@@ -158,7 +160,11 @@ def _peak_device_memory_mb(device: torch.device) -> float:
 
 
 def _validate_run_arguments(
-    time_budget: float, max_steps: int | None, batch_size: int, threads: int
+    time_budget: float,
+    max_steps: int | None,
+    batch_size: int,
+    threads: int,
+    evaluation_interval: float,
 ) -> None:
     if time_budget <= 0:
         raise ValueError("time_budget must be positive")
@@ -168,6 +174,8 @@ def _validate_run_arguments(
         raise ValueError("batch_size must be positive")
     if threads <= 0:
         raise ValueError("threads must be positive")
+    if evaluation_interval <= 0:
+        raise ValueError("evaluation_interval must be positive")
 
 
 def run_training(
@@ -182,9 +190,13 @@ def run_training(
     config: ModelConfig | None = None,
     evaluation_batches: int = EVAL_BATCHES,
     evaluation_batch_size: int = EVAL_BATCH_SIZE,
+    evaluation_interval: float = 10.0,
+    plot_path: Path | None = None,
 ) -> dict[str, int | float | str]:
     """Train within the fixed budget and return the stable experiment summary."""
-    _validate_run_arguments(time_budget, max_steps, batch_size, threads)
+    _validate_run_arguments(
+        time_budget, max_steps, batch_size, threads, evaluation_interval
+    )
     config = config or ModelConfig()
     execution_device = resolve_device(device)
     if config.block_size != CONTEXT_LENGTH:
@@ -211,13 +223,28 @@ def run_training(
         enabled=execution_device.type == "cuda",
     )
     generator = torch.Generator(device="cpu").manual_seed(seed)
+    training_history: list[tuple[float, float]] = []
+    validation_history: list[tuple[float, float]] = []
+    if plot_path is not None:
+        initial_validation_bpb = evaluate_bpb(
+            model,
+            validation_tokens,
+            batch_size=evaluation_batch_size,
+            block_size=CONTEXT_LENGTH,
+            batches=evaluation_batches,
+            seed=seed,
+        )
+        validation_history.append((0.0, initial_validation_bpb))
 
     steps = 0
     total_tokens = 0
+    evaluation_seconds = 0.0
+    next_evaluation = evaluation_interval
     if execution_device.type == "cuda":
         torch.cuda.synchronize(execution_device)
     training_start = time.perf_counter()
-    while time.perf_counter() - training_start < time_budget:
+    training_seconds = 0.0
+    while training_seconds < time_budget:
         if max_steps is not None and steps >= max_steps:
             break
         inputs, targets = sample_batch(
@@ -247,8 +274,29 @@ def run_training(
             torch.cuda.synchronize(execution_device)
         steps += 1
         total_tokens += targets.numel()
+        training_seconds = (
+            time.perf_counter() - training_start - evaluation_seconds
+        )
+        training_history.append(
+            (training_seconds, float(loss.detach()) / math.log(2))
+        )
 
-    training_seconds = time.perf_counter() - training_start
+        if plot_path is not None and training_seconds >= next_evaluation:
+            evaluation_start = time.perf_counter()
+            checkpoint_bpb = evaluate_bpb(
+                model,
+                validation_tokens,
+                batch_size=evaluation_batch_size,
+                block_size=CONTEXT_LENGTH,
+                batches=evaluation_batches,
+                seed=seed,
+            )
+            evaluation_seconds += time.perf_counter() - evaluation_start
+            validation_history.append((training_seconds, checkpoint_bpb))
+            while next_evaluation <= training_seconds:
+                next_evaluation += evaluation_interval
+
+    training_seconds = time.perf_counter() - training_start - evaluation_seconds
     if steps == 0:
         raise RuntimeError("Training completed without an optimizer step")
 
@@ -260,6 +308,13 @@ def run_training(
         batches=evaluation_batches,
         seed=seed,
     )
+    loss_plot = "disabled"
+    if plot_path is not None:
+        validation_history.append((training_seconds, validation_bpb))
+        loss_plot = str(
+            write_loss_graph(training_history, validation_history, plot_path)
+        )
+
     return {
         "val_bpb": validation_bpb,
         "training_seconds": training_seconds,
@@ -271,6 +326,7 @@ def run_training(
         "total_tokens": total_tokens,
         "num_steps": steps,
         "num_params": sum(parameter.numel() for parameter in model.parameters()),
+        "loss_plot": loss_plot,
     }
 
 
@@ -286,6 +342,7 @@ def print_summary(summary: dict[str, Any]) -> None:
     print(f"total_tokens:     {summary['total_tokens']}")
     print(f"num_steps:        {summary['num_steps']}")
     print(f"num_params:       {summary['num_params']}")
+    print(f"loss_plot:        {summary['loss_plot']}")
 
 
 def _parse_args() -> argparse.Namespace:
@@ -302,6 +359,18 @@ def _parse_args() -> argparse.Namespace:
         help="Execution device (default: auto-detect CUDA, otherwise CPU).",
     )
     parser.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1))
+    parser.add_argument(
+        "--plot-path",
+        type=Path,
+        default=Path("losses.svg"),
+        help="SVG loss-curve destination (default: losses.svg).",
+    )
+    parser.add_argument(
+        "--evaluation-interval",
+        type=float,
+        default=10.0,
+        help="Optimizer seconds between validation points (default: 10).",
+    )
     return parser.parse_args()
 
 
@@ -316,6 +385,8 @@ def main() -> int:
             batch_size=args.batch_size,
             threads=args.threads,
             device=args.device,
+            evaluation_interval=args.evaluation_interval,
+            plot_path=args.plot_path,
         )
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

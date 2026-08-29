@@ -47,6 +47,7 @@ def test_cuda_override_fails_when_unavailable(monkeypatch: pytest.MonkeyPatch) -
         ({"max_steps": 0}, "max_steps"),
         ({"batch_size": 0}, "batch_size"),
         ({"threads": 0}, "threads"),
+        ({"evaluation_interval": 0.0}, "evaluation_interval"),
     ],
 )
 def test_training_rejects_invalid_arguments(
@@ -59,6 +60,7 @@ def test_training_rejects_invalid_arguments(
 def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
     corpus = tmp_path / "corpus.txt"
     corpus.write_bytes(bytes(range(256)) * 20)
+    plot_path = tmp_path / "losses.svg"
 
     summary = run_training(
         data_path=corpus,
@@ -71,6 +73,7 @@ def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
         config=tiny_config(),
         evaluation_batches=1,
         evaluation_batch_size=2,
+        plot_path=plot_path,
     )
 
     assert set(summary) == {
@@ -84,6 +87,7 @@ def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
         "total_tokens",
         "num_steps",
         "num_params",
+        "loss_plot",
     }
     assert math.isfinite(summary["val_bpb"])
     assert summary["num_steps"] == 1
@@ -91,3 +95,7 @@ def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
     assert summary["device_name"] == "CPU"
     assert summary["total_tokens"] == 256
     assert summary["num_params"] > 0
+    assert summary["loss_plot"] == str(plot_path)
+    graph = plot_path.read_text(encoding="utf-8")
+    assert "Training BPB" in graph
+    assert "Validation BPB" in graph

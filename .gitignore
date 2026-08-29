@@ -15,3 +15,4 @@ data/
 # Autoresearch outputs stay outside experiment commits
 results.tsv
 run*.log
+/losses.svg
