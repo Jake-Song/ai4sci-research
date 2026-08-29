@@ -77,6 +77,7 @@ def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
     )
 
     assert set(summary) == {
+        "train_bpb",
         "val_bpb",
         "training_seconds",
         "total_seconds",
@@ -89,6 +90,7 @@ def test_tiny_cpu_training_smoke_run(tmp_path: Path) -> None:
         "num_params",
         "loss_plot",
     }
+    assert math.isfinite(summary["train_bpb"])
     assert math.isfinite(summary["val_bpb"])
     assert summary["num_steps"] == 1
     assert summary["device"] == "cpu"

@@ -18,7 +18,7 @@ changes improved the model.
 - Split: first 90% for training and final 10% for validation.
 - Model: an 8-layer, 512-wide decoder-only Transformer using FP16 mixed
   precision on CUDA, with a full-precision CPU fallback.
-- Budget: 60 seconds of optimizer time per run.
+- Budget: 5 minutes of optimizer time per run.
 - Primary metric: validation bits per byte (`val_bpb`), lower is better.
 - Confirmation: a candidate must improve mean BPB by at least 0.005 across two
   runs before it replaces the incumbent.
@@ -60,10 +60,12 @@ loss at 10-second checkpoints on the same bits-per-byte scale. Checkpoint
 evaluation time is excluded from the fixed optimizer budget. Use `--plot-path`
 or `--evaluation-interval` to change the output path or checkpoint frequency.
 
-The run also prints stable fields for validation BPB, timing, peak resident
-memory, selected device, GPU/CPU peak memory, tokens processed, optimizer steps,
+The run also prints stable fields for recent training BPB, validation BPB,
+timing, peak resident memory, selected device, GPU/CPU peak memory, tokens
+processed, optimizer steps,
 parameter count, and the graph path. Because training is wall-clock bounded,
 results are meaningful only on the same machine and device under similar load.
+Recent training BPB is the mean of the final 50 optimizer-step losses.
 
 Use `--device cpu` to force the fallback or `--device cuda` to require CUDA. A
 CUDA override fails clearly when the installed driver or sandbox does not expose
@@ -78,9 +80,10 @@ an experiment run with a tag and iteration count, for example:
 Read program.md and run 10 autoresearch experiments with tag aug29.
 ```
 
-The protocol creates a dedicated branch, records untracked results in
-`results.tsv`, and reverts candidates that fail the fixed acceptance rule. It
-does not embed API keys, call a hosted LLM, or launch an unattended controller.
+The protocol creates one branch per iteration from the current incumbent,
+records untracked train/validation losses in `results.tsv`, and retains only
+the best experiment branch after the run. It does not embed API keys, call a
+hosted LLM, or launch an unattended controller.
 
 ## Tests
 

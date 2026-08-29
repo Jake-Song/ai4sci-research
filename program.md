@@ -6,9 +6,10 @@ is better.
 
 ## Safety boundary
 
-- Work only on a dedicated `autoresearch/<tag>` branch created from a clean,
+- Work only on dedicated `autoresearch/<tag>-NN` branches created from a clean,
   committed baseline. Stop setup if the repository has no commit or has
   unrelated changes.
+- Create every iteration branch from the current incumbent commit.
 - During experiments, modify only `train.py`. Do not modify `prepare.py`, the
   corpus, tests, dependency files, or this protocol.
 - Do not add dependencies, change the validation examples, shorten evaluation,
@@ -16,35 +17,35 @@ is better.
 - Use `--device auto` so PyTorch selects CUDA when available and otherwise uses
   CPU. Keep the selected device constant across a run. Do not start background
   services or call hosted model APIs.
-- Preserve untracked `results.tsv` and `run*.log` files when reverting code.
+- Preserve untracked `results.tsv`, `run*.log`, and `run*.svg` files when
+  switching branches or reverting code.
 
 ## Setup and baseline
 
 1. Read `README.md`, `prepare.py`, `train.py`, and this file completely.
-2. Agree on a short run tag. Verify `autoresearch/<tag>` does not exist, then
-   create it with `git switch -c autoresearch/<tag>`.
+2. Agree on a short run tag. Verify no `autoresearch/<tag>-NN` branches exist.
 3. Run `uv run prepare.py` and `uv run pytest -q`.
 4. Create `results.tsv` with this tab-separated header:
 
    ```text
-   commit\tval_bpb_1\tval_bpb_2\tmean_bpb\tdevice\tpeak_memory_mb\tstatus\tdescription
+   iteration\tbranch\tcommit\ttrain_bpb_1\tval_bpb_1\ttrain_bpb_2\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tdescription
    ```
 
-5. Run the unchanged baseline twice, saving output as `run-1.log` and
-   `run-2.log`. Record both values and their mean as a `keep` row. The current
-   commit and mean become the incumbent.
+5. Run the unchanged baseline twice, saving output as `run-baseline-1.log` and
+   `run-baseline-2.log`. Record both values and their mean as a `keep` row. The
+   current commit and mean become the incumbent.
 
 Use the exact experiment command below. Redirect output so training progress
 does not flood the agent context.
 
 ```bash
-uv run train.py > run-1.log 2>&1
+uv run train.py --plot-path run-<NN>-1.svg > run-<NN>-1.log 2>&1
 ```
 
 Extract the stable result fields with:
 
 ```bash
-grep "^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
+grep "^train_bpb:\|^val_bpb:\|^device:\|^peak_device_memory_mb:\|^num_steps:" run-1.log
 ```
 
 ## Experiment loop
@@ -54,23 +55,28 @@ limit was supplied.
 
 For each iteration:
 
-1. Inspect the incumbent `train.py` and choose one clear hypothesis. Prefer
+1. Create `autoresearch/<tag>-NN` from the incumbent commit, where `NN` is the
+   zero-padded iteration number, and switch to it.
+2. Inspect the incumbent `train.py` and choose one clear hypothesis. Prefer
    simple, interpretable changes and change one idea at a time.
-2. Edit only `train.py`, run `uv run pytest -q`, and commit the candidate with a
+3. Edit only `train.py`, run `uv run pytest -q`, and commit the candidate with a
    message describing the hypothesis.
-3. Run the candidate once as `run-1.log`. If it crashes, inspect the final 50
-   log lines. Fix and rerun only obvious implementation mistakes; otherwise log
-   `crash` and discard it.
-4. If the first `val_bpb` is at least `0.005` below the incumbent mean, run the
-   same commit a second time as `run-2.log`. Otherwise log `discard` and revert.
-5. Keep the candidate only when the mean of its two runs is at least `0.005`
-   below the incumbent mean. Update the incumbent commit and score. Otherwise
-   log `discard` and run `git reset --hard <incumbent-commit>`.
-6. Append exactly one row to `results.tsv`. Use `NA` for a missing second result
-   or crashed metric. Record the larger peak device-memory value when two runs
-   occurred.
+4. Run the candidate once as `run-<NN>-1.log`. If it crashes, inspect the final
+   50 log lines. Fix and rerun only obvious implementation mistakes; otherwise
+   log `crash` and discard it.
+5. If the first `val_bpb` is at least `0.005` below the incumbent mean, run the
+   same commit a second time as `run-<NN>-2.log`. Otherwise log `discard`.
+6. Keep the candidate only when the mean of its two runs is at least `0.005`
+   below the incumbent mean. Update the incumbent branch, commit, and score;
+   otherwise keep the incumbent unchanged.
+7. Append exactly one row to `results.tsv`. Use `NA` for a missing second result
+   or crashed metric. Record both train and validation BPB values, and record
+   the larger peak device-memory value when two runs occurred.
 
-Equal scores favor the simpler implementation. Memory and throughput are
-diagnostics, not selection criteria. Do not claim general language-model
-progress: the result applies only to this corpus, evaluator, machine, selected
-device, and 60-second budget.
+After all iterations, switch to the branch with the lowest confirmed mean
+validation BPB and delete every other `autoresearch/<tag>-NN` branch. Never
+delete the baseline branch (`main`) or unrelated branches. Equal scores favor
+the simpler implementation. Memory and throughput are diagnostics, not
+selection criteria. Do not claim general language-model progress: the result
+applies only to this corpus, evaluator, machine, selected device, and 300-second
+budget.
