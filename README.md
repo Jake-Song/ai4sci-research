@@ -16,8 +16,8 @@ changes improved the model.
   pinned by SHA-256.
 - Tokens: raw UTF-8 bytes, giving a fixed vocabulary of 256.
 - Split: first 90% for training and final 10% for validation.
-- Model: a small decoder-only Transformer using CUDA when available, with a CPU
-  fallback.
+- Model: an 8-layer, 512-wide decoder-only Transformer using FP16 mixed
+  precision on CUDA, with a full-precision CPU fallback.
 - Budget: 60 seconds of optimizer time per run.
 - Primary metric: validation bits per byte (`val_bpb`), lower is better.
 - Confirmation: a candidate must improve mean BPB by at least 0.005 across two

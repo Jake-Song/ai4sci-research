@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train and evaluate the editable CPU byte-language-model baseline."""
+"""Train and evaluate the editable device-adaptive byte-language-model baseline."""
 
 from __future__ import annotations
 
@@ -35,9 +35,9 @@ from prepare import (
 class ModelConfig:
     vocab_size: int = VOCAB_SIZE
     block_size: int = CONTEXT_LENGTH
-    layers: int = 2
-    heads: int = 4
-    width: int = 128
+    layers: int = 8
+    heads: int = 8
+    width: int = 512
     dropout: float = 0.0
 
 
@@ -176,7 +176,7 @@ def run_training(
     time_budget: float = TIME_BUDGET_SECONDS,
     max_steps: int | None = None,
     seed: int = RESEARCH_SEED,
-    batch_size: int = 16,
+    batch_size: int = 32,
     threads: int = min(8, os.cpu_count() or 1),
     device: str = "auto",
     config: ModelConfig | None = None,
@@ -206,6 +206,10 @@ def run_training(
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=3e-4, betas=(0.9, 0.95), weight_decay=0.1
     )
+    scaler = torch.amp.GradScaler(
+        execution_device.type,
+        enabled=execution_device.type == "cuda",
+    )
     generator = torch.Generator(device="cpu").manual_seed(seed)
 
     steps = 0
@@ -224,12 +228,21 @@ def run_training(
         )
         inputs = inputs.to(execution_device)
         targets = targets.to(execution_device)
-        logits = model(inputs)
-        loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
+        with torch.autocast(
+            device_type=execution_device.type,
+            dtype=torch.float16,
+            enabled=execution_device.type == "cuda",
+        ):
+            logits = model(inputs)
+            loss = F.cross_entropy(
+                logits.reshape(-1, logits.size(-1)), targets.reshape(-1)
+            )
         optimizer.zero_grad(set_to_none=True)
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
         nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-        optimizer.step()
+        scaler.step(optimizer)
+        scaler.update()
         if execution_device.type == "cuda":
             torch.cuda.synchronize(execution_device)
         steps += 1
@@ -281,7 +294,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--time-budget", type=float, default=TIME_BUDGET_SECONDS)
     parser.add_argument("--max-steps", type=int)
     parser.add_argument("--seed", type=int, default=RESEARCH_SEED)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument(
         "--device",
         choices=("auto", "cpu", "cuda"),
