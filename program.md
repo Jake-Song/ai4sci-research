@@ -6,9 +6,10 @@ is better.
 
 ## Safety boundary
 
-- Work only on dedicated `autoresearch/<tag>-NN` branches created from a clean,
-  committed baseline. Stop setup if the repository has no commit or has
-  unrelated changes.
+- Work only on dedicated `<method-slug>` branches created from a clean,
+  committed baseline. Use a short, Git-safe name such as `dropout-030` that
+  identifies the experiment method. Stop setup if the repository has no commit
+  or has unrelated changes.
 - Create every iteration branch from the current incumbent commit.
 - During experiments, modify only `train.py`. Do not modify `prepare.py`, the
   corpus, tests, dependency files, or this protocol.
@@ -23,12 +24,13 @@ is better.
 ## Setup and baseline
 
 1. Read `README.md`, `prepare.py`, `train.py`, and this file completely.
-2. Agree on a short run tag. Verify no `autoresearch/<tag>-NN` branches exist.
+2. Identify the baseline and existing branches so unrelated branches remain
+   protected throughout the run.
 3. Run `uv run prepare.py` and `uv run pytest -q`.
 4. Create `results.tsv` with this tab-separated header:
 
    ```text
-   iteration\tbranch\tcommit\tval_bpb_1\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus\tmethod
+   iteration\tmethod\tcommit\tval_bpb_1\tval_bpb_2\tmean_val_bpb\tdevice\tpeak_memory_mb\tstatus
    ```
 
 5. Run the unchanged baseline twice, saving output as `run-baseline-1.log` and
@@ -55,10 +57,11 @@ limit was supplied.
 
 For each iteration:
 
-1. Create `autoresearch/<tag>-NN` from the incumbent commit, where `NN` is the
-   zero-padded iteration number, and switch to it.
-2. Inspect the incumbent `train.py` and choose one clear hypothesis. Prefer
+1. Inspect the incumbent `train.py` and choose one clear hypothesis. Prefer
    simple, interpretable changes and change one idea at a time.
+2. Create a uniquely named `<method-slug>` branch from the incumbent commit and
+   switch to it. Verify the name does not already exist. The branch name must
+   identify the method, not merely its iteration number.
 3. Edit only `train.py`, run `uv run pytest -q`, and commit the candidate with a
    message describing the hypothesis.
 4. Run the candidate once as `run-<NN>-1.log`. If it crashes, inspect the final
@@ -84,9 +87,9 @@ After all iterations:
 2. Select the branch with the lowest confirmed `mean_val_bpb`. A one-run score
    is not eligible to replace a confirmed two-run result. Equal confirmed
    scores favor the simpler implementation.
-3. Switch to the winning branch and delete every other
-   `autoresearch/<tag>-NN` branch from this run. Never delete the baseline branch
-   (`main`) or unrelated branches.
+3. Switch to the winning branch and delete every other experiment branch
+   created during this run. Never delete the baseline branch (`main`) or
+   unrelated branches.
 
 Memory and throughput are diagnostics, not selection criteria. Do not claim
 general language-model progress: the result applies only to this corpus,
