@@ -247,6 +247,12 @@ def run_training(
     while training_seconds < time_budget:
         if max_steps is not None and steps >= max_steps:
             break
+        progress = min(training_seconds / time_budget, 1.0)
+        learning_rate = 3e-4 * (
+            0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * progress))
+        )
+        for parameter_group in optimizer.param_groups:
+            parameter_group["lr"] = learning_rate
         inputs, targets = sample_batch(
             train_tokens,
             batch_size=batch_size,
