@@ -1,9 +1,9 @@
 # Device-Adaptive LLM Autoresearch
 
-A small, reproducible experiment in literature-grounded recursive LLM research.
-A coding agent reviews relevant arXiv papers, preregisters a ranked hypothesis
-queue, changes one bounded training file, trains a byte-level Transformer for a
-fixed time budget, and keeps only confirmed improvements.
+A small, reproducible experiment in recursive LLM research. A coding agent
+changes one bounded training file, trains a byte-level Transformer for a fixed
+time budget, measures validation bits per byte, and keeps only confirmed
+improvements.
 
 This project studies the **research loop**, not recursive weight self-training:
 Codex proposes changes to the model architecture, optimizer, or training
@@ -71,6 +71,25 @@ Use `--device cpu` to force the fallback or `--device cuda` to require CUDA. A
 CUDA override fails clearly when the installed driver or sandbox does not expose
 the GPU.
 
+## Prepare literature-grounded hypotheses
+
+Literature review and hypothesis preregistration are available as a standalone,
+optional workflow. Ask Codex to read `research-preparation.md` and choose the
+number of proposals to prepare, for example:
+
+```text
+Read research-preparation.md and preregister 10 literature-grounded hypotheses.
+```
+
+The preparation protocol fully reads the TeX sources of 3–5 relevant arXiv
+papers and saves source-grounded notes under `knowledge/`. It derives, scores,
+and freezes the requested number of proposals in `hypotheses.tsv`. The TSV is a
+proposal snapshot without experiment status fields.
+
+This workflow does not train the model or modify `train.py`. Conversely, the
+experiment pipeline does not require, read, or update `knowledge/` or
+`hypotheses.tsv`.
+
 ## Start recursive research
 
 First commit the working baseline. Then ask Codex to read `program.md` and start
@@ -80,30 +99,29 @@ an experiment run with a tag and iteration count, for example:
 Read program.md and run 10 autoresearch experiments with tag aug29.
 ```
 
-Before training the baseline, the protocol inspects the incumbent `train.py`,
-searches arXiv, and fully reads the TeX sources of 3–5 relevant papers. It saves
-one local source-grounded note per paper under `knowledge/`, including evidence,
-limitations, and applicability to this byte Transformer. From those papers it
-preregisters `N + 2` feasible hypotheses for an `N`-experiment run in
-`hypotheses.tsv`.
+For each iteration, the protocol inspects the current incumbent, deliberately
+chooses one relevant hypothesis, creates a method-named branch, and modifies
+only `train.py`. It records train and validation losses in `results.tsv` and
+retains only the best experiment branch after the run. It does not search the
+literature or preregister hypotheses as part of the pipeline.
 
-The hypotheses are scored from 1–3 for repository fit, literature evidence, and
-implementation simplicity. They are sorted deterministically by those scores
-and a stable method-slug tie-breaker, then frozen before baseline training. Each
-iteration consumes the highest-ranked pending hypothesis. A method made
-redundant or incompatible by an earlier accepted change is marked `skipped`
-with a reason, and the next rank is considered; skips do not count as
-experiments. If the queue cannot supply `N` executable methods, the run stops
-and reports the shortfall instead of inventing a replacement.
+`results.tsv`, `knowledge/`, and `hypotheses.tsv` are ignored local records, so
+they survive ordinary branch switching without entering candidate commits. The
+workflows do not embed API keys, call a hosted LLM, add an arXiv client or
+experiment controller, or launch an unattended process.
 
-The protocol creates one branch per attempted hypothesis from the current
-incumbent, records its hypothesis ID and arXiv sources alongside train and
-validation losses in `results.tsv`, updates the queue outcome, and retains only
-the best experiment branch after the run. `knowledge/`, `hypotheses.tsv`, and
-`results.tsv` are ignored local run records, so they survive ordinary branch
-switching without entering candidate commits. The workflow does not embed API
-keys, call a hosted LLM, add an arXiv client or experiment controller, or launch
-an unattended process.
+## Housekeeping
+
+Use `make help` to list cleanup commands. Pipeline results and preparation
+artifacts have separate guarded targets:
+
+```bash
+make FORCE=1 clean-results
+make FORCE=1 clean-preparation
+```
+
+`make FORCE=1 clean-records` removes both sets, while
+`make FORCE=1 clean-experiments` also removes disposable run output.
 
 ## Tests
 
