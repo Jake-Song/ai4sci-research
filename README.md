@@ -71,24 +71,35 @@ Use `--device cpu` to force the fallback or `--device cuda` to require CUDA. A
 CUDA override fails clearly when the installed driver or sandbox does not expose
 the GPU.
 
-## Prepare literature-grounded hypotheses
+## Build the research knowledge graph
 
-Literature review and hypothesis preregistration are available as a standalone,
-optional workflow. Ask Codex to read `research-preparation.md` and choose the
-number of proposals to prepare, for example:
+Literature review, hypothesis preregistration, and experiment outcomes are
+connected through a local provenance graph. Ask Codex to read
+`research-preparation.md`, choose an experiment count and run tag, and prepare
+the evidence-backed queue, for example:
 
 ```text
-Read research-preparation.md and preregister 10 literature-grounded hypotheses.
+Read research-preparation.md and prepare 10 experiments with tag sep03.
 ```
 
 The preparation protocol fully reads the TeX sources of 3–5 relevant arXiv
-papers and saves source-grounded notes under `knowledge/`. It derives, scores,
-and freezes the requested number of proposals in `hypotheses.tsv`. The TSV is a
-proposal snapshot without experiment status fields.
+papers, saves source-grounded notes under `knowledge/`, and records paper,
+evidence, and hypothesis nodes in `knowledge-graph.json`. It ranks and freezes
+two more hypotheses than the requested experiment count, giving the run a small
+backup queue. `hypotheses.tsv` is a generated, human-readable snapshot.
 
-This workflow does not train the model or modify `train.py`. Conversely, the
-experiment pipeline does not require, read, or update `knowledge/` or
-`hypotheses.tsv`.
+The graph is cumulative across runs. Exact hypotheses that were already
+attempted are ineligible; a material revision uses a new method slug linked to
+its predecessor. The graph is ignored by Git and contains the canonical mutable
+state, while the TSV files are generated exports.
+
+The graph CLI uses only the Python standard library:
+
+```bash
+uv run knowledge_graph.py init
+uv run knowledge_graph.py validate
+uv run knowledge_graph.py history
+```
 
 ## Start recursive research
 
@@ -99,16 +110,17 @@ an experiment run with a tag and iteration count, for example:
 Read program.md and run 10 autoresearch experiments with tag aug29.
 ```
 
-For each iteration, the protocol inspects the current incumbent, deliberately
-chooses one relevant hypothesis, creates a method-named branch, and modifies
-only `train.py`. It records train and validation losses in `results.tsv` and
-retains only the best experiment branch after the run. It does not search the
-literature or preregister hypotheses as part of the pipeline.
+For each iteration, the protocol asks the graph for the highest-ranked pending
+hypothesis and its supporting evidence, creates a method-named branch, and
+modifies only `train.py`. The graph validates experiment state, applies the
+two-run acceptance rule, advances the incumbent, and generates `results.tsv`.
+Semantically incompatible hypotheses are skipped with a reason; the run reports
+a shortfall rather than inventing methods if its frozen queue is exhausted.
 
-`results.tsv`, `knowledge/`, and `hypotheses.tsv` are ignored local records, so
-they survive ordinary branch switching without entering candidate commits. The
-workflows do not embed API keys, call a hosted LLM, add an arXiv client or
-experiment controller, or launch an unattended process.
+`knowledge-graph.json`, `results.tsv`, `knowledge/`, and `hypotheses.tsv` are
+ignored local records, so they survive ordinary branch switching without
+entering candidate commits. The workflows do not embed API keys, call a hosted
+LLM, add an arXiv client or graph service, or launch an unattended process.
 
 ## Housekeeping
 
@@ -118,10 +130,14 @@ artifacts have separate guarded targets:
 ```bash
 make FORCE=1 clean-results
 make FORCE=1 clean-preparation
+make FORCE=1 clean-graph
 ```
 
 `make FORCE=1 clean-records` removes both sets, while
-`make FORCE=1 clean-experiments` also removes disposable run output.
+`make FORCE=1 clean-experiments` also removes disposable run output. Neither
+command removes the cumulative graph; only `clean-graph` does that.
+`clean-preparation` may remove Markdown note files, but their extracted claims,
+source locations, arXiv links, and prior note paths remain in the graph.
 
 ## Tests
 
@@ -129,9 +145,9 @@ make FORCE=1 clean-preparation
 UV_CACHE_DIR=/tmp/ai4sci-llm-uv-cache uv run pytest -q
 ```
 
-The tests cover checksum enforcement, deterministic data separation and
-batching, evaluator behavior, causal masking, argument validation, and a tiny
-CPU training smoke run.
+The tests cover knowledge-graph validation and workflow transitions, checksum
+enforcement, deterministic data separation and batching, evaluator behavior,
+causal masking, argument validation, and a tiny CPU training smoke run.
 
 ## Limits
 

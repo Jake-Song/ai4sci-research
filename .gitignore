@@ -14,8 +14,12 @@ data/
 
 # Autoresearch outputs stay outside experiment commits
 /knowledge/
+/knowledge-graph.json
+/.knowledge-graph.json.*.tmp
 /hypotheses.tsv
+/.hypotheses.tsv.*.tmp
 /results.tsv
+/.results.tsv.*.tmp
 run*.log
 run*.svg
 /losses.svg
